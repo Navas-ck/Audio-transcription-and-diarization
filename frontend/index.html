@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Audio Transcription Tool</title>
+  <style>
+    body {
+      font-family: Arial;
+      background: #f4f4f4;
+      padding: 50px;
+    }
+    .container {
+      width: 500px;
+      margin: auto;
+      padding: 20px;
+      background: white;
+      border-radius: 10px;
+      box-shadow: 0 0 10px #aaa;
+    }
+    button {
+      background: #007bff;
+      padding: 10px 20px;
+      border: none;
+      color: white;
+      cursor: pointer;
+      border-radius: 5px;
+      margin-top: 10px;
+      margin-right: 5px;
+    }
+    button:hover {
+      background: #0056b3;
+    }
+    select, input[type="file"] {
+      width: 100%;
+      padding: 10px;
+      margin-top: 10px;
+    }
+    #result {
+      margin-top: 20px;
+      padding: 15px;
+      background: #fafafa;
+      border: 1px solid #ddd;
+      white-space: pre-wrap;
+    }
+    .download-buttons {
+      margin-top: 20px;
+      display: none;
+    }
+    .download-buttons a {
+      text-decoration: none;
+      background: #28a745;
+      color: white;
+      padding: 8px 15px;
+      margin-right: 10px;
+      border-radius: 5px;
+    }
+    .download-buttons a:hover {
+      background: #1e7e34;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h2>🎧 Audio Transcription</h2>
+
+  <input type="file" id="audioFile" accept="audio/*">
+
+  <label>Language</label>
+  <select id="language">
+    <option value="en-US">English</option>
+    <option value="ml-IN">Malayalam</option>
+    <option value="hi-IN">Hindi</option>
+    <option value="ta-IN">Tamil</option>
+    <option value="te-IN">Telugu</option>
+    <option value="kn-IN">Kannada</option>
+  </select>
+
+  <label>Model</label>
+  <select id="model_type">
+    <option value="google">Google (Online)</option>
+    <option value="whisper">Whisper (Offline)</option>
+  </select>
+
+  <label>Whisper Model Size</label>
+  <select id="whisper_model">
+    <option value="tiny">tiny</option>
+    <option value="base">base</option>
+    <option value="small">small</option>
+    <option value="medium">medium</option>
+    <option value="large">large</option>
+    <option value="large-v3">large-v3</option>
+  </select>
+
+  <label>
+    <input type="checkbox" id="full_audio"> Use Full Audio (Whisper only)
+  </label>
+
+  <!-- Correct buttons -->
+  <button onclick="sendAudio('transcribe')">Transcribe</button>
+  <button onclick="sendAudio('diarize')">Diarize</button>
+
+  <div id="result"></div>
+
+  <!-- DOWNLOAD LINKS -->
+  <div class="download-buttons" id="downloads">
+    <a id="downloadJson" target="_blank">Download JSON</a>
+    <a id="downloadTxt" target="_blank">Download Text</a>
+  </div>
+</div>
+
+<script>
+async function sendAudio(mode) {
+  const file = document.getElementById("audioFile").files[0];
+  if (!file) {
+    alert("Please select audio file");
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("language", document.getElementById("language").value);
+  formData.append("model_type", document.getElementById("model_type").value);
+  formData.append("whisper_model", document.getElementById("whisper_model").value);
+
+  // Only transcribe uses full_audio
+  if (mode === "transcribe") {
+    formData.append("full_audio", document.getElementById("full_audio").checked);
+  }
+
+  document.getElementById("result").innerHTML = "⏳ Processing... Please wait.";
+  document.getElementById("downloads").style.display = "none";
+
+  const api = mode === "transcribe"
+    ? "http://localhost:8000/transcribe"
+    : "http://localhost:8000/diarize";
+
+  const res = await fetch(api, { method: "POST", body: formData });
+  const data = await res.json();
+
+  if (data.error) {
+    document.getElementById("result").innerHTML = "❌ " + data.error;
+    return;
+  }
+
+  let text = "";
+
+  // ========= TRANSCRIBE → ONE CHUNK =========
+  if (mode === "transcribe") {
+    text = data.text;   // backend must return { "text": "big text..." }
+  }
+
+  // ========= DIARIZE → SPEAKERS =========
+  if (mode === "diarize") {
+    data.segments.forEach(seg => {
+      text += `Speaker ${seg.speaker}: ${seg.text}\n\n`;
+    });
+  }
+
+  document.getElementById("result").innerText = text;
+
+  // Show downloads
+  document.getElementById("downloadJson").href = "http://localhost:8000" + data.json_file;
+  document.getElementById("downloadTxt").href = "http://localhost:8000" + data.text_file;
+
+  document.getElementById("downloads").style.display = "block";
+}
+</script>
+
+</body>
+</html>
